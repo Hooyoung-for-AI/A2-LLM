@@ -1,0 +1,90 @@
+# Configuration for Motion Residual VQVAE Training
+# Unified Motion VQVAE with Residual Vector Quantization and Temporal Grouping
+
+model:
+  # === RVQ Model Architecture ===
+  vocab_size: 384             # Codebook size (per quantizer), slight increase for richer codebook
+  num_quantizers: 6           # Number of RVQ layers (depth), slightly deeper RVQ
+  z_channels: 384             # Latent embedding dimension, moderate capacity increase
+  ch: 256                     # Base channels for encoder/decoder, moderate widening
+  num_res_blocks: 6           # Number of residual blocks in encoder/decoder, slightly deeper
+
+  # === Temporal Grouping ===
+  temporal_group_size: 5      # Group size for temporal dimension (25 -> 5 groups)
+
+  # === Training Parameters ===
+  dropout: 0.03               # Slightly lower dropout to improve fitting
+  beta: 0.25                  # VQ commitment loss weight
+
+  # === Input Configuration ===
+  motion_dim: 58              # FLAME parameter dimension
+  test_mode: false            # Set to true for inference only
+
+data:
+  # === Dataset Paths ===
+  data_root_dir: 'data/motion'
+
+  # === Data Processing ===
+  motion_dim: 58              # FLAME parameter dimension
+  chunk_len: 25               # Length of each chunk (frames)
+  sampling_step: 20           # Sliding step between chunks
+  # MotionDataset now returns paired chunks:
+  #   prev_motion_chunk, curr_motion_chunk, is_first_chunk
+
+  # === Data Loader ===
+  num_workers: 4              # Number of DataLoader worker processes
+
+training:
+  # === Training Schedule ===
+  num_epochs: 10              # Total number of training epochs
+  batch_size: 64              # Batch size per GPU
+  learning_rate: 0.0001       # Learning rate for AdamW optimizer
+
+  # === Checkpointing ===
+  save_path: './checkpoints'  # Directory to save model checkpoints
+  save_checkpoint_per_epoch: 1  # Save checkpoint every N epochs
+  resume_checkpoint: null     # Path to checkpoint to resume from (null for fresh start)
+
+  # === Codebook Reset ===
+  reset_interval: 2000        # Reset unused codes every N steps
+  reset_threshold: 1.0        # Threshold for determining unused codes
+
+loss:
+  # === Reconstruction Loss ===
+  lambda_recon: 1.0           # MSE reconstruction loss weight
+
+  # === VQ Loss ===
+  lambda_vq: 1.0              # Unified VQ loss weight (for all quantizers)
+
+  # === FLAME Regularization Losses ===
+  lambda_lips: 100000.0       # Lips vertex loss (lip sync)
+  lambda_face: 100000.0       # Face vertex loss (facial accuracy)
+  lambda_vel: 1000.0           # Intra-chunk velocity loss
+  lambda_smooth: 1000.0        # Intra-chunk smoothness loss
+
+  # === Extra Parameter Loss ===
+  lambda_pose_jaw_eyelid: 100.0  # Direct MSE for pose + jaw + eyelid parameters
+
+  # === Inter-chunk Continuity Losses (new) ===
+  prev_chunk_loss_weight: 0.3   # Weight for previous-chunk reconstruction branch
+  lambda_boundary: 20.0         # Position continuity at chunk boundary
+  lambda_boundary_vel: 10.0     # Velocity continuity at chunk boundary
+
+# === Testing Configuration (for test_rvqvae.py) ===
+testing:
+  # === Test Data ===
+  sample_dir: 'data/motion'
+  data_root: 'data/motion'
+  output_dir: 'demo'
+  num_samples: 10             # Number of random samples for batch testing
+
+  # === Inference Settings ===
+  window_size: 25             # Window size for sliding-window inference
+  stride: 10                  # Stride for sliding window
+  fps: 25                     # FPS for output videos
+
+# === Distributed Training ===
+distributed:
+  master_addr: 'localhost'
+  master_port: '12356'
+  backend: 'nccl'

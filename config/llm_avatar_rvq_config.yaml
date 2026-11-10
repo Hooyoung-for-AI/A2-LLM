@@ -1,0 +1,110 @@
+# Configuration for LLM-Avatar with RVQ Motion VQVAE
+# Updated to match the new unified RVQ architecture with temporal grouping
+
+llm:
+  model_path: "checkpoints/Step-Audio-2-mini"
+  llm_hidden_dim: 3584  # LLM hidden dimension
+  patch_len: 25  # Chunk size for motion sequences
+  hidden_layer_index: -3
+
+vae:
+  # Path to the trained RVQ VQVAE checkpoint
+  checkpoint_path: "checkpoints/rvqvae_final.pth"
+
+  # RVQ Model Parameters (matching motion_rvqvae_config.yaml)
+  vocab_size: 384        # Codebook size per quantizer
+  num_quantizers: 6      # Number of RVQ layers
+  z_channels: 384        # Latent embedding dimension
+  ch: 256               # Base channels for encoder/decoder
+  num_res_blocks: 6     # Number of residual blocks
+  temporal_group_size: 5  # Temporal grouping (25 frames -> 5 tokens)
+  motion_dim: 58        # FLAME parameter dimension
+  dropout: 0.03
+  beta: 0.25
+
+connector:
+  # Architecture
+  hidden_size: 768      # Hidden dimension for connector
+  num_layers: 6         # Number of transformer layers (connector_depth)
+  num_heads: 12          # Number of attention heads
+  use_self_attn: true  # Whether to use self-attention in transformer blocks
+  dropout: 0.1
+
+  # Frame dimensions
+  chunk_frames: 25      # Input frames from LLM
+  latent_frames: 5      # Output tokens after temporal grouping (25/5=5)
+
+  # RVQ parameters (MUST match VQVAE configuration!)
+  vocab_size: 384          # MUST match VQVAE vocab_size (line 15)
+  num_quantizers: 6        # MUST match VQVAE num_quantizers (line 16)
+  vae_channels: 384        # MUST match VQVAE z_channels (line 17)
+  loss_weight: 1.0         # Loss weight for motion prediction
+
+training:
+  # Dataset
+  dataset_path: "data/train.json"
+  max_samples: null  # Use all samples
+  audio_tokenizer_path: "checkpoints/Step-Audio-2-mini/token2wav/speech_tokenizer_v2_25hz.onnx"
+
+  # Training schedule
+  num_epochs: 3
+  batch_size: 1
+  gradient_accumulation_steps: 1
+
+  # Learning rates
+  learning_rate: 0.0001           # LLM LoRA learning rate
+  connector_learning_rate: 0.00001  # Connector learning rate
+  use_separate_lr: true         # Use separate learning rates
+
+  # Optimization
+  weight_decay: 0.01
+  warmup_steps: 100
+
+  # Loss weights
+  motion_loss_weight: 1.0
+  initial_motion_loss_weight: 0.0  # Start with 0 for curriculum learning
+  final_motion_loss_weight: 1.0    # Ramp up to 1.0
+  motion_loss_rampup_epochs: 0     # Number of epochs for ramp-up
+  eot_loss_weight: 2.0             # EOT token loss weight (to help model learn to terminate)
+
+  # Checkpointing
+  output_dir: "lora_checkpoints"
+  final_model_name: "stage{stage}-final"  # Final model save name
+  save_steps: 1000
+  save_epochs: 1
+  save_optimizer_states: true  # Required for DeepSpeed ZeRO-2
+  keep_last_n_checkpoints: 2
+
+  # Distributed training
+  backend: "nccl"
+  init_method: "env://"
+
+  # Logging
+  logging_steps: 10
+  seed: 42
+
+lora:
+  r: 64                 # LoRA rank
+  lora_alpha: 32        # LoRA alpha
+  lora_dropout: 0.05
+  target_modules:       # Modules to apply LoRA
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+
+generation_params:
+  max_new_tokens: 1500
+  temperature: 0.7
+  repetition_penalty: 1.05
+  top_p: 0.9
+  do_sample: true
+
+# DeepSpeed configuration references
+deepspeed:
+  stage2_config: "deepspeed_config_stage2.json"
+  stage3_config: "deepspeed_config_stage3.json"
+  stage3_no_offload_config: "deepspeed_config_stage3_no_offload.json"

@@ -1,0 +1,5 @@
+[
+  {"role": "system", "content": "Please answer in English with natural expression."},
+  {"role": "human", "content": [{"type": "text", "text": "Hello, how are you?"}]},
+  {"role": "assistant", "content": "<tts_start>", "eot": false}
+]
